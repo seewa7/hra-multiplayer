@@ -717,11 +717,93 @@ function startAbility(p, name, now) {
   };
 }
 
+// ---------- Projektily hráčů (např. Ohnivá koule Mága) ----------
+const projectiles = [];
+let projectilesFx = [];
+let projectileSeq = 0;
+
+function spawnProjectile(p, ab, now) {
+  const dir = p.action ? p.action.dir : p.dir;
+  const [fx, fy] = FACING[dir];
+  projectiles.push({
+    id: ++projectileSeq,
+    ownerId: p.id,
+    kind: ab.projType || "fireball",
+    x: p.x + fx * 10,
+    y: p.y + fy * 10 - 4,
+    dir,
+    vx: fx * ab.speed,
+    vy: fy * ab.speed,
+    speed: ab.speed,
+    traveled: 0,
+    maxDist: ab.range,
+    radius: ab.radius || 8,
+    explosionRadius: ab.explosionRadius || 24,
+    damage: ab.damage,
+    knockback: ab.knockback ?? true,
+    player: p,
+    dead: false,
+  });
+}
+
+function updateProjectiles(now, dt) {
+  for (const proj of projectiles) {
+    if (proj.dead) continue;
+
+    proj.x += proj.vx * dt;
+    proj.y += proj.vy * dt;
+    proj.traveled += proj.speed * dt;
+
+    let hit = false;
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      const reach = (e.size || 10) / 2;
+      const dist = Math.hypot(e.x - proj.x, e.y - proj.y);
+      if (dist <= proj.radius + reach) {
+        hit = true;
+        break;
+      }
+    }
+
+    if (hit || proj.traveled >= proj.maxDist) {
+      proj.dead = true;
+      const r = proj.explosionRadius || proj.radius;
+      for (const e of enemies) {
+        if (e.hp <= 0) continue;
+        const reach = (e.size || 10) / 2;
+        const dist = Math.hypot(e.x - proj.x, e.y - proj.y);
+        if (dist <= r + reach) {
+          hurtEnemy(e, proj.damage, proj.player, now, proj.knockback);
+        }
+      }
+      projectilesFx.push({
+        id: ++projectileSeq,
+        kind: "fireball_hit",
+        x: proj.x,
+        y: proj.y,
+        r, // poloměr výbuchu (klient ho jen vykreslí)
+        start: now,
+        until: now + 350,
+      });
+    }
+  }
+
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    if (projectiles[i].dead) projectiles.splice(i, 1);
+  }
+  projectilesFx = projectilesFx.filter((fx) => fx.until > now);
+}
+
 // Vyhodnotí zásah schopnosti – volá se jednou, když animace dojde na "zásahový" snímek.
 function resolveAction(p, now) {
   const a = p.action;
   const ab = CLASSES[p.cls].abilities[a.name];
   const [fx, fy] = FACING[a.dir];
+
+  if (ab.shape === "projectile") {
+    spawnProjectile(p, ab, now);
+    return;
+  }
 
   for (const e of enemies) {
     if (e.hp <= 0) continue;
@@ -804,6 +886,8 @@ function resetRun(now) {
   itemSpawnTimer = 0;
   runStart = now;
   gameOver = null;
+  projectiles.length = 0;
+  projectilesFx.length = 0;
 
   for (const p of players.values()) {
     Object.assign(p, {
@@ -1069,6 +1153,21 @@ function broadcastState(now) {
       value: it.value,
       fading: it.expiresAt - now < ITEM_FADING_MS, // klient pak předmět nechá blikat
     })),
+    projectiles: projectiles.map((pr) => ({
+      id: pr.id,
+      kind: pr.kind,
+      x: Math.round(pr.x * 10) / 10,
+      y: Math.round(pr.y * 10) / 10,
+      dir: pr.dir,
+    })),
+    projectilesFx: projectilesFx.map((fx) => ({
+      id: fx.id,
+      kind: fx.kind,
+      x: Math.round(fx.x * 10) / 10,
+      y: Math.round(fx.y * 10) / 10,
+      r: fx.r,
+      age: now - fx.start,
+    })),
   });
   for (const client of wss.clients) {
     if (client.readyState === client.OPEN) client.send(state);
@@ -1200,6 +1299,9 @@ setInterval(() => {
 
   // 3a2) Boss Adam: spawn, fáze, útoky, projektily a zóny
   updateAdam(now, dt);
+
+  // 3a3) Projektily hráčů (Ohnivá koule Mága)
+  updateProjectiles(now, dt);
 
   // 3b) AI nepřátel a kolize
   for (const e of enemies) {

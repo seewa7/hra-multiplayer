@@ -26,6 +26,8 @@ const bossFx = new Map(); // id -> efekt bosse (projektily, varování, zóny)
 const players = new Map(); // id -> { ...data ze serveru, rx, ry (pozice pro kreslení) }
 const enemies = new Map(); // id -> { ...data ze serveru, rx, ry }
 const items = new Map(); // id -> { id, type, x, y }
+const projectiles = new Map(); // id -> { ...data ze serveru, rx, ry }
+const projectilesFx = new Map(); // id -> { ...data ze serveru, t0 }
 let pebbles = []; // kamínky na mapě [{ id, x, y }]
 
 // ---------- Připojení k serveru ----------
@@ -66,6 +68,30 @@ ws.onmessage = (e) => {
       bossFx.set(f.id, { ...f, t0: old ? old.t0 : performance.now() - f.age, rx: old ? old.rx : f.x, ry: old ? old.ry : f.y });
     }
     for (const id of bossFx.keys()) if (!seenFx.has(id)) bossFx.delete(id);
+
+    // Projektily a jejich exploze
+    const seenProj = new Set();
+    for (const pr of msg.projectiles || []) {
+      seenProj.add(pr.id);
+      const old = projectiles.get(pr.id);
+      projectiles.set(pr.id, {
+        ...pr,
+        rx: old ? old.rx : pr.x,
+        ry: old ? old.ry : pr.y,
+      });
+    }
+    for (const id of projectiles.keys()) if (!seenProj.has(id)) projectiles.delete(id);
+
+    const seenProjFx = new Set();
+    for (const fx of msg.projectilesFx || []) {
+      seenProjFx.add(fx.id);
+      const old = projectilesFx.get(fx.id);
+      projectilesFx.set(fx.id, {
+        ...fx,
+        t0: old ? old.t0 : performance.now() - fx.age,
+      });
+    }
+    for (const id of projectilesFx.keys()) if (!seenProjFx.has(id)) projectilesFx.delete(id);
 
     // Aktualizace hráčů
     const seenPlayers = new Set();
@@ -288,6 +314,7 @@ const CLASS_VIEW = {
   hero: { labelY: 16, ringY: 7, ringR: 11 }, // kreslená postavička (getSprite), bez obrázků
   photographer: { sprites: true, scale: 0.09, labelY: 24, ringY: 9, ringR: 13 },
   dragon: { sprites: true, scale: 0.12, labelY: 25, ringY: 10, ringR: 13 }, // měřítko je přímo v atlasu u sheetů
+  mage: { sprites: true, scale: 1.0, thumbScale: 1.9, labelY: 24, ringY: 9, ringR: 13 },
 };
 const viewOf = (cls) => CLASS_VIEW[cls] || CLASS_VIEW.hero;
 const classSprites = {}; // id třídy -> { ready, sheets }
@@ -332,6 +359,7 @@ function spriteFrame(cls, sheetName, frame, dir) {
     ax: sh.anchorX,
     ay: sh.anchorY,
     scale: sh.scale ?? viewOf(cls).scale,
+    thumbScale: sh.thumbScale ?? viewOf(cls).thumbScale,
   };
 }
 
@@ -751,6 +779,82 @@ function drawBossAirFx(ctx, now) {
   }
 }
 
+const FACING_VEC = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+
+function drawProjectiles(ctx, now) {
+  for (const pr of projectiles.values()) {
+    pr.rx += (pr.x - pr.rx) * 0.5;
+    pr.ry += (pr.y - pr.ry) * 0.5;
+
+    if (pr.kind === "fireball") {
+      ctx.save();
+      const pulse = 1 + 0.15 * Math.sin(now / 40);
+
+      // Vnější záře
+      ctx.fillStyle = "rgba(255, 60, 0, 0.35)";
+      ctx.beginPath();
+      ctx.arc(pr.rx, pr.ry, 9 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ohnivá koule
+      ctx.fillStyle = "#ff5722";
+      ctx.beginPath();
+      ctx.arc(pr.rx, pr.ry, 6 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Žlutý střed
+      ctx.fillStyle = "#ffeb3b";
+      ctx.beginPath();
+      ctx.arc(pr.rx, pr.ry, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bílý žhavý střed
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(pr.rx, pr.ry, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ohnivý chvost (trail) za koulí
+      const [fx, fy] = FACING_VEC[pr.dir] || [0, 1];
+      for (let i = 1; i <= 3; i++) {
+        const trX = pr.rx - fx * (i * 4 + (Math.sin(now / 50 + i) * 2));
+        const trY = pr.ry - fy * (i * 4 + (Math.cos(now / 50 + i) * 2));
+        ctx.fillStyle = i === 1 ? "#ff9800" : (i === 2 ? "#e65100" : "rgba(120, 50, 20, 0.4)");
+        ctx.beginPath();
+        ctx.arc(trX, trY, Math.max(1, 4 - i), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Zásahy a exploze
+  for (const fx of projectilesFx.values()) {
+    const age = now - fx.t0;
+    if (age > 350) continue;
+    const k = age / 350;
+    ctx.save();
+    const r = fx.r * Math.sin(k * Math.PI * 0.5); // poloměr výbuchu posílá server
+    ctx.globalAlpha = Math.max(0, 1 - k);
+
+    ctx.fillStyle = "rgba(255, 87, 34, 0.6)";
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffeb3b";
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, r * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(fx.x, fx.y, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 const bossBar = document.getElementById("bossBar");
 const bossName = document.getElementById("bossName");
 const bossSub = document.getElementById("bossSub");
@@ -1039,6 +1143,7 @@ function frame(now) {
   }
 
   drawBossAirFx(ctx, now); // letící projektily nad postavami
+  drawProjectiles(ctx, now); // letící projektily hráčů (Ohnivá koule Mága)
 
   // Texty a jména (v normálním rozlišení pro ostrý text)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
