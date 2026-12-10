@@ -125,6 +125,44 @@
         },
       },
     },
+
+    mage: {
+      id: "mage",
+      name: "Mág",
+      description: "Plamenný pulz dokola (360°), vrhá ohnivou kouli na dálku (Q)",
+      abilities: {
+        // Plamenný pulz – základní útok dokola (360°), postava jde dál
+        fire_pulse: {
+          slot: "attack",
+          label: "Plamenný pulz",
+          roots: false, // základní útok postavu nezastavuje, jde dál chodit
+          frames: [70, 70, 100], // nápřah hůlkou, plamenný výboj, doznění
+          hitFrame: 1,
+          cooldown: 380,
+          damage: 0.9,
+          shape: "cone",
+          range: 36, // dosah (px na mapě)
+          minDot: -1, // -1 = dokola (360°)
+        },
+        // Ohnivá koule – letící projektil ve směru postavy, exploduje při zásahu
+        fireball: {
+          slot: "q",
+          label: "Ohnivá koule",
+          roots: true, // při vyvolání silného kouzla postava na okamžik stojí
+          frames: [120, 100, 140], // soustředění energie, vrhnutí koule, doznění
+          hitFrame: 1,
+          cooldown: 4000,
+          damage: 2.2,
+          shape: "projectile",
+          projType: "fireball",
+          speed: 240, // px/s
+          range: 160, // dosah v px
+          radius: 8, // detekce kolize
+          explosionRadius: 28, // plošný výbuch
+          knockback: true,
+        },
+      },
+    },
   };
   // seznam tříd (všechno, co má "id"), v pořadí, v jakém jsou výše
   defs.ids = Object.values(defs).filter((v) => v && typeof v === "object" && v.id).map((v) => v.id);

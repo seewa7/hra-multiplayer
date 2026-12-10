@@ -1,0 +1,34 @@
+{
+  "sheets": {
+    "walk": {
+      "file": "walk.png",
+      "cols": 4,
+      "rows": 4,
+      "cellW": 32,
+      "cellH": 32,
+      "anchorX": 16,
+      "anchorY": 28,
+      "scale": 1.0
+    },
+    "fire_pulse": {
+      "file": "fire_pulse.png",
+      "cols": 3,
+      "rows": 4,
+      "cellW": 48,
+      "cellH": 48,
+      "anchorX": 24,
+      "anchorY": 36,
+      "scale": 1.0
+    },
+    "fireball": {
+      "file": "fireball.png",
+      "cols": 3,
+      "rows": 4,
+      "cellW": 48,
+      "cellH": 48,
+      "anchorX": 24,
+      "anchorY": 36,
+      "scale": 1.0
+    }
+  }
+}

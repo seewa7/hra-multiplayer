@@ -63,7 +63,7 @@ Server i klient si třídy najdou samy podle `public/shared/classes.js`. Nová t
 1. **`public/shared/classes.js`** – nová položka s `id`, `name`, `description` a `abilities`. Každá schopnost má
    `slot` (`attack` = Mezerník / klik, `q`, `e`), `label`, `frames` (ms na snímek), `hitFrame`, `cooldown`, `damage`,
    `roots` (stojí postava při animaci?) a tvar zásahu `shape`: `"cone"` (`range` + `minDot`, `minDot: -1` = dokola 360°)
-   nebo `"beam"` (`length` + `halfWidth`). Efekty: `marks` (označí), `stunMs` / `slowMs` / `slowFactor`.
+   `"beam"` (`length` + `halfWidth`) nebo `"projectile"` (letící střela: `speed`, `range`, `radius`, `explosionRadius`, `projType`). Efekty: `marks` (označí), `stunMs` / `slowMs` / `slowFactor`.
    Třída bez schopnosti na slotu `attack` musí mít objekt `attack` jako Hrdina (úder bez animace).
 2. **Sprity** – atlas do `public/assets/<id>/atlas.json` + PNG, zdroje do `assets-src/<id>/`. Formát:
    `sheets.walk` a jeden sheet pro každou schopnost (stejný název jako v `abilities`); řádky = směry dolů, vlevo,
